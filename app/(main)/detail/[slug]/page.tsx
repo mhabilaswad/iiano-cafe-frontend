@@ -1,6 +1,6 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { useRouter, useParams } from 'next/navigation';
 import React, { useState, useEffect } from 'react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
@@ -16,46 +16,79 @@ interface Table {
     imageUrl: string;
 }
 
-export default function DetailPage({ params }: { params: { slug: string } }) {
+interface BookingForm {
+    name: string;
+    phone: string;
+    email: string;
+    specialRequests: string;
+}
+
+export default function DetailPage() {
     const router = useRouter();
+    const params = useParams<{ slug: string }>();
+    const slug = params.slug;
+
     const [showPopup, setShowPopup] = useState(false);
     const [table, setTable] = useState<Table | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [selectedTime, setSelectedTime] = useState('18:00');
-    const [form, setForm] = useState({
+
+    const [form, setForm] = useState<BookingForm>({
         name: '',
         phone: '',
         email: '',
         specialRequests: '',
     });
 
+    // Fetch table details
     useEffect(() => {
-        fetchTable();
-    }, [params.slug]);
+        const fetchTable = async () => {
+            try {
+                setLoading(true);
+                setError('');
 
-    const fetchTable = async () => {
-        try {
-            const res = await fetch(`http://localhost:5000/api/tables/${params.slug}`);
-            if (!res.ok) {
-                throw new Error('Failed to fetch table');
+                const res = await fetch(
+                    `http://localhost:5000/api/tables/${slug}`
+                );
+
+                if (!res.ok) {
+                    throw new Error('Failed to fetch table');
+                }
+
+                const data: Table = await res.json();
+                setTable(data);
+            } catch (err: unknown) {
+                setError(
+                    err instanceof Error
+                        ? err.message
+                        : 'Something went wrong'
+                );
+            } finally {
+                setLoading(false);
             }
-            const data = await res.json();
-            setTable(data);
-        } catch (err: any) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
+        };
+
+        if (slug) {
+            fetchTable();
         }
+    }, [slug]);
+
+    // Handle form input changes
+    const handleChange = (
+        e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+    ) => {
+        setForm({
+            ...form,
+            [e.target.name]: e.target.value,
+        });
     };
 
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-        setForm({ ...form, [e.target.name]: e.target.value });
-    };
-
+    // Handle booking submission
     const handleSubmit = async () => {
         try {
             const token = localStorage.getItem('token');
+
             if (!token) {
                 router.push('/login');
                 return;
@@ -67,58 +100,77 @@ export default function DetailPage({ params }: { params: { slug: string } }) {
             }
 
             const today = new Date();
-            today.setDate(today.getDate() + 1); // booking untuk besok
+            today.setDate(today.getDate() + 1);
+
             const bookingDate = today.toISOString().split('T')[0];
 
-            const response = await fetch('http://localhost:5000/api/bookings', {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    table: table._id,
-                    date: bookingDate,
-                    time: selectedTime,
-                    numberOfGuests: table.capacity,
-                    specialRequests: form.specialRequests,
-                }),
-            });
+            const response = await fetch(
+                'http://localhost:5000/api/bookings',
+                {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        table: table._id,
+                        date: bookingDate,
+                        time: selectedTime,
+                        numberOfGuests: table.capacity,
+                        specialRequests: form.specialRequests,
+                    }),
+                }
+            );
 
             const data = await response.json();
+
             if (!response.ok) {
-                throw new Error(data.message || 'Failed to create booking');
+                throw new Error(
+                    data.message || 'Failed to create booking'
+                );
             }
 
             alert('Booking successful!');
             router.push('/bookings');
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(
+                err instanceof Error
+                    ? err.message
+                    : 'Something went wrong'
+            );
             setShowPopup(false);
         }
     };
 
+    // Loading state
     if (loading) {
         return (
             <main className="bg-[#F6F6F6] min-h-screen">
                 <Header />
+
                 <div className="flex justify-center items-center min-h-[60vh]">
                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--color-2)]"></div>
                 </div>
+
                 <Footer />
             </main>
         );
     }
 
+    // Table not found
     if (!table) {
         return (
             <main className="bg-[#F6F6F6] min-h-screen">
                 <Header />
+
                 <div className="max-w-3xl mx-auto px-6 py-10">
                     <div className="bg-white rounded-xl shadow-md p-6">
-                        <div className="text-red-600">Table not found</div>
+                        <div className="text-red-600">
+                            {error || 'Table not found'}
+                        </div>
                     </div>
                 </div>
+
                 <Footer />
             </main>
         );
@@ -130,6 +182,7 @@ export default function DetailPage({ params }: { params: { slug: string } }) {
 
             <div className="max-w-3xl mx-auto px-6 py-10">
                 <div className="bg-white rounded-xl shadow-md p-6">
+
                     {/* Go Back */}
                     <button
                         onClick={() => router.push('/')}
@@ -138,48 +191,55 @@ export default function DetailPage({ params }: { params: { slug: string } }) {
                         &lt; Go Back
                     </button>
 
+                    {/* Error Message */}
                     {error && (
                         <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-md mb-4">
                             {error}
                         </div>
                     )}
 
-                    {/* Garis horizontal */}
                     <hr className="border-t-2 border-[var(--color-1)] mb-4" />
 
-                    {/* Gambar dan judul */}
+                    {/* Table Image and Details */}
                     <img
-                        src={table.imageUrl || "/images/default-table.jpg"}
+                        src={table.imageUrl || '/images/default-table.jpg'}
                         alt={table.name}
                         className="w-full h-60 object-cover rounded-lg mb-4"
                     />
 
-                    <h2 className="text-xl font-bold text-black mb-2">{table.name}</h2>
-                    <p className="text-sm text-gray-600 mb-4">{table.description}</p>
+                    <h2 className="text-xl font-bold text-black mb-2">
+                        {table.name}
+                    </h2>
+
+                    <p className="text-sm text-gray-600 mb-4">
+                        {table.description}
+                    </p>
 
                     <hr className="border-t-2 border-[var(--color-1)] my-4" />
-                    
-                    {/* Icon info: jumlah orang */}
+
+                    {/* Number of People */}
                     <div className="flex items-center gap-4 mb-4">
                         <div className="w-10 h-10 rounded-full bg-[var(--color-1)] flex items-center justify-center">
                             <Users size={20} className="text-white" />
                         </div>
+
                         <div className="text-sm text-black flex items-center">
                             {table.capacity} People
                         </div>
                     </div>
 
-                    {/* Icon info: waktu */}
+                    {/* Booking Time */}
                     <div className="flex items-center gap-4 mb-6">
                         <div className="w-10 h-10 rounded-full bg-[var(--color-1)] flex items-center justify-center">
                             <Clock size={20} className="text-white" />
                         </div>
+
                         <div className="text-sm text-black flex items-center">
                             {selectedTime} - {selectedTime.split(':')[0]}:30
                         </div>
                     </div>
 
-                    {/* Form input */}
+                    {/* Booking Form */}
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
@@ -193,9 +253,10 @@ export default function DetailPage({ params }: { params: { slug: string } }) {
                             value={form.name}
                             onChange={handleChange}
                             placeholder="Customer Name"
-                            className="w-full border border-gray-300 rounded-md px-4 py-2 text-sm text-black/30"
+                            className="w-full border border-gray-300 rounded-md px-4 py-2 text-sm text-black"
                             required
                         />
+
                         <input
                             type="tel"
                             inputMode="numeric"
@@ -203,13 +264,19 @@ export default function DetailPage({ params }: { params: { slug: string } }) {
                             name="phone"
                             value={form.phone}
                             onChange={(e) => {
-                                const onlyNums = e.target.value.replace(/\D/g, '');
-                                e.target.value = onlyNums;
-                                handleChange(e);
+                                const onlyNums = e.target.value.replace(
+                                    /\D/g,
+                                    ''
+                                );
+
+                                setForm({
+                                    ...form,
+                                    phone: onlyNums,
+                                });
                             }}
                             placeholder="Phone Number"
                             maxLength={13}
-                            className="w-full border border-gray-300 rounded-md px-4 py-2 text-sm text-black/30"
+                            className="w-full border border-gray-300 rounded-md px-4 py-2 text-sm text-black"
                             required
                         />
 
@@ -219,7 +286,7 @@ export default function DetailPage({ params }: { params: { slug: string } }) {
                             value={form.email}
                             onChange={handleChange}
                             placeholder="Email"
-                            className="w-full border border-gray-300 rounded-md px-4 py-2 text-sm text-black/30"
+                            className="w-full border border-gray-300 rounded-md px-4 py-2 text-sm text-black"
                             required
                         />
 
@@ -228,41 +295,65 @@ export default function DetailPage({ params }: { params: { slug: string } }) {
                             value={form.specialRequests}
                             onChange={handleChange}
                             placeholder="Special Requests (Optional)"
-                            className="w-full border border-gray-300 rounded-md px-4 py-2 text-sm text-black/30"
+                            className="w-full border border-gray-300 rounded-md px-4 py-2 text-sm text-black"
                             rows={3}
                         />
 
                         <button
                             type="submit"
                             disabled={!table.isAvailable}
-                            className={`w-full py-2 rounded-md font-medium
-                                ${table.isAvailable 
-                                    ? 'bg-[var(--color-1)] text-white hover:opacity-90' 
-                                    : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}
+                            className={`w-full py-2 rounded-md font-medium ${
+                                table.isAvailable
+                                    ? 'bg-[var(--color-1)] text-white hover:opacity-90'
+                                    : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                            }`}
                         >
-                            {table.isAvailable ? 'Reserve' : 'Not Available'}
+                            {table.isAvailable
+                                ? 'Reserve'
+                                : 'Not Available'}
                         </button>
                     </form>
                 </div>
             </div>
 
-            {/* Pop-up Konfirmasi */}
+            {/* Booking Confirmation Popup */}
             {showPopup && (
                 <div className="fixed inset-0 backdrop-blur-sm flex items-center justify-center z-50">
                     <div className="bg-white rounded-lg p-6 shadow-lg w-[90%] max-w-sm text-center">
+
                         <h3 className="text-lg font-semibold mb-4 text-black">
                             Confirm Booking Details
                         </h3>
+
                         <div className="text-left text-sm mb-6 space-y-2">
-                            <p><strong>Table:</strong> {table.name}</p>
-                            <p><strong>Time:</strong> {selectedTime}</p>
-                            <p><strong>Name:</strong> {form.name}</p>
-                            <p><strong>Phone:</strong> {form.phone}</p>
-                            <p><strong>Email:</strong> {form.email}</p>
+                            <p>
+                                <strong>Table:</strong> {table.name}
+                            </p>
+
+                            <p>
+                                <strong>Time:</strong> {selectedTime}
+                            </p>
+
+                            <p>
+                                <strong>Name:</strong> {form.name}
+                            </p>
+
+                            <p>
+                                <strong>Phone:</strong> {form.phone}
+                            </p>
+
+                            <p>
+                                <strong>Email:</strong> {form.email}
+                            </p>
+
                             {form.specialRequests && (
-                                <p><strong>Special Requests:</strong> {form.specialRequests}</p>
+                                <p>
+                                    <strong>Special Requests:</strong>{' '}
+                                    {form.specialRequests}
+                                </p>
                             )}
                         </div>
+
                         <div className="flex justify-center gap-4">
                             <button
                                 onClick={() => setShowPopup(false)}
@@ -270,6 +361,7 @@ export default function DetailPage({ params }: { params: { slug: string } }) {
                             >
                                 Cancel
                             </button>
+
                             <button
                                 onClick={handleSubmit}
                                 className="px-4 py-2 bg-[var(--color-1)] text-white rounded-md text-sm hover:opacity-90"
